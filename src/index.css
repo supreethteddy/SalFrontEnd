@@ -1,0 +1,30 @@
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Source+Sans+3:wght@400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-primary: #2974B7;
+    --color-accent: #EF9224;
+    --color-success: #97B134;
+    --color-white: #FFFFFF;
+    --color-surface: #F5F7FA;
+    --color-border: #E2E8F0;
+    --color-text: #1A2333;
+    --color-muted: #64748B;
+  }
+  
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-text);
+    font-family: "Myriad Pro", "Source Sans 3", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}
+
+input[type="checkbox"] {
+  accent-color: var(--color-primary);
+}
