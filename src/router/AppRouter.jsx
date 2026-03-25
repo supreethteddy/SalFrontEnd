@@ -1,6 +1,7 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from '../pages/auth/Login';
+import AdminLogin from '../pages/auth/AdminLogin';
 import ProtectedRoute from './ProtectedRoute';
 
 // Registrar Pages
@@ -8,6 +9,7 @@ import RegistrarDashboard from '../pages/registrar/Dashboard';
 import RegisterPatient from '../pages/registrar/RegisterPatient';
 import SearchPatient from '../pages/registrar/SearchPatient';
 import AppointmentUpload from '../pages/registrar/AppointmentUpload';
+import RegistrarSettings from '../pages/registrar/Settings';
 
 // Admin Pages
 import AdminDashboard from '../pages/admin/Dashboard';
@@ -22,17 +24,19 @@ export default function AppRouter() {
     <BrowserRouter>
       <Routes>
         <Route path="/login" element={<Login />} />
-        
-        {/* Registrar Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['Registrar', 'Admin']} />}>
+        <Route path="/admin/login" element={<AdminLogin />} />
+
+        {/* Registrar routes — Registrar role only */}
+        <Route element={<ProtectedRoute allowedRoles={['Registrar']} loginRedirect="/login" />}>
           <Route path="/registrar/dashboard" element={<RegistrarDashboard />} />
           <Route path="/registrar/register" element={<RegisterPatient />} />
           <Route path="/registrar/search" element={<SearchPatient />} />
           <Route path="/registrar/upload" element={<AppointmentUpload />} />
+          <Route path="/registrar/settings" element={<RegistrarSettings />} />
         </Route>
 
-        {/* Admin Routes */}
-        <Route element={<ProtectedRoute allowedRoles={['Admin']} />}>
+        {/* Admin routes — Admin role only */}
+        <Route element={<ProtectedRoute allowedRoles={['Admin']} loginRedirect="/admin/login" />}>
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/users" element={<UserManagement />} />
           <Route path="/admin/cameras" element={<CameraMonitoring />} />

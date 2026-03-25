@@ -2,11 +2,11 @@ import { Navigate, Outlet } from 'react-router-dom';
 import { useAuthStore } from '../store/useAuthStore';
 import AppShell from '../components/layout/AppShell';
 
-export default function ProtectedRoute({ allowedRoles }) {
+export default function ProtectedRoute({ allowedRoles, loginRedirect = '/login' }) {
   const { token, role } = useAuthStore();
 
   if (!token) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to={loginRedirect} replace />;
   }
 
   if (allowedRoles && !allowedRoles.includes(role)) {
