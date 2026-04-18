@@ -25,7 +25,7 @@ export default function RegisterPatient() {
   const webcamRef = useRef(null);
   const sigCanvasRef = useRef(null);
 
-  const handleNext = () => setStep((s) => Math.min(s + 1, 3));
+  const handleNext = () => setStep((s) => Math.min(s + 1, 4));
   const handleBack = () => setStep((s) => Math.max(s - 1, 1));
 
   const capturePhoto = useCallback(() => {
@@ -60,30 +60,31 @@ export default function RegisterPatient() {
   const stepLabel = (num) => {
     if (num === 1) return t('registerPatient.step1');
     if (num === 2) return t('registerPatient.step2');
-    return t('registerPatient.step3');
+    if (num === 3) return t('registerPatient.step3');
+    return t('registerPatient.step4');
   };
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col gap-6">
       <div className="flex items-center justify-between p-4 !overflow-visible">
-        {[1, 2, 3].map((num) => (
-          <div key={num} className="flex items-center justify-center flex-1 relative">
+        {[1, 2, 3, 4].map((num) => (
+          <div key={num} className="flex items-center justify-center flex-1 relative min-w-0">
             <div
-              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm z-1 transition-colors ${step >= num ? 'bg-primary text-white shadow-md' : 'bg-surface text-muted border border-border'}`}
+              className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm z-1 transition-colors shrink-0 ${step >= num ? 'bg-primary text-white shadow-md' : 'bg-surface text-muted border border-border'}`}
             >
               {num}
             </div>
             <span
-              className={`absolute top-10 font-bold text-[11px] uppercase tracking-wider ${step >= num ? 'text-text' : 'text-muted'}`}
+              className={`absolute top-10 left-1/2 -translate-x-1/2 w-[95%] text-center font-bold text-[10px] sm:text-[11px] uppercase tracking-tight sm:tracking-wider ${step >= num ? 'text-text' : 'text-muted'}`}
             >
               {stepLabel(num)}
             </span>
-            {num !== 3 && (
+            {num !== 4 && (
               <div className={`absolute top-4 left-1/2 w-full h-1 -z-10 transition-colors ${step > num ? 'bg-primary' : 'bg-surface'}`}></div>
             )}
           </div>
         ))}
-        <div className="h-8"></div>
+        <div className="h-12 sm:h-10" aria-hidden />
       </div>
 
       <Card animate className="min-h-[500px] flex flex-col overflow-hidden relative mt-4">
@@ -130,60 +131,66 @@ export default function RegisterPatient() {
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -50, opacity: 0 }}
-              className="flex-1 grid grid-cols-1 lg:grid-cols-2 gap-8 p-2"
+              className="flex-1 flex flex-col gap-5 p-2 max-w-2xl mx-auto w-full"
             >
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-bold text-text">{t('registerPatient.photoCapture')}</h3>
-                <div className="aspect-video bg-surface border border-border rounded-2xl overflow-hidden relative shadow-inner">
-                  {!photo ? (
-                    <Webcam audio={false} ref={webcamRef} screenshotFormat="image/jpeg" className="w-full h-full object-cover" disablePictureInPicture />
-                  ) : (
-                    <img src={photo} alt="" className="w-full h-full object-cover" />
-                  )}
-                </div>
+              <h2 className="text-2xl font-bold text-text mb-4">{t('registerPatient.photoCapture')}</h2>
+              <div className="aspect-video bg-surface border border-border rounded-2xl overflow-hidden relative shadow-inner">
                 {!photo ? (
-                  <Button variant="accent" onClick={capturePhoto} className="gap-2">
-                    <Camera size={18} /> {t('registerPatient.capturePhoto')}
-                  </Button>
+                  <Webcam audio={false} ref={webcamRef} screenshotFormat="image/jpeg" className="w-full h-full object-cover" disablePictureInPicture />
                 ) : (
-                  <Button variant="outline" onClick={() => setPhoto(null)} className="gap-2">
-                    <RefreshCcw size={18} /> {t('registerPatient.retake')}
-                  </Button>
+                  <img src={photo} alt="" className="w-full h-full object-cover" />
                 )}
               </div>
-
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-bold text-text">{t('registerPatient.consentTitle')}</h3>
-                <div className="bg-surface p-4 rounded-xl text-sm text-text border border-border h-32 overflow-y-auto font-medium">
-                  {t('registerPatient.consentBody')}
-                </div>
-                <label className="flex items-center gap-3 cursor-pointer p-2 hover:bg-surface rounded-xl transition-colors">
-                  <input
-                    type="checkbox"
-                    checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                    className="w-5 h-5 rounded text-primary focus:ring-primary border-border"
-                  />
-                  <span className="font-semibold text-sm">{t('registerPatient.consentCheck')}</span>
-                </label>
-                <div className="flex flex-col gap-2 mt-2">
-                  <span className="text-xs font-bold text-muted uppercase tracking-wider border-t border-border pt-4">
-                    {t('registerPatient.digitalSignature')}
-                  </span>
-                  <div className="border border-dashed border-border rounded-xl bg-surface" onMouseUp={saveSignature} onTouchEnd={saveSignature}>
-                    <SignatureCanvas ref={sigCanvasRef} canvasProps={{ className: 'w-full h-32 rounded-xl' }} />
-                  </div>
-                  <button type="button" onClick={clearSignature} className="text-xs text-primary font-bold ml-auto hover:underline mt-1">
-                    {t('registerPatient.clearSignature')}
-                  </button>
-                </div>
-              </div>
+              {!photo ? (
+                <Button variant="accent" onClick={capturePhoto} className="gap-2 w-full sm:w-auto">
+                  <Camera size={18} /> {t('registerPatient.capturePhoto')}
+                </Button>
+              ) : (
+                <Button variant="outline" onClick={() => setPhoto(null)} className="gap-2 w-full sm:w-auto">
+                  <RefreshCcw size={18} /> {t('registerPatient.retake')}
+                </Button>
+              )}
             </motion.div>
           )}
 
           {step === 3 && (
             <motion.div
               key="step3"
+              initial={{ x: 50, opacity: 0 }}
+              animate={{ x: 0, opacity: 1 }}
+              exit={{ x: -50, opacity: 0 }}
+              className="flex-1 flex flex-col gap-5 p-2"
+            >
+              <h2 className="text-2xl font-bold text-text mb-4">{t('registerPatient.consentTitle')}</h2>
+              <div className="bg-surface p-4 rounded-xl text-sm text-text border border-border max-h-40 overflow-y-auto font-medium">
+                {t('registerPatient.consentBody')}
+              </div>
+              <label className="flex items-center gap-3 cursor-pointer p-2 hover:bg-surface rounded-xl transition-colors">
+                <input
+                  type="checkbox"
+                  checked={consent}
+                  onChange={(e) => setConsent(e.target.checked)}
+                  className="w-5 h-5 rounded text-primary focus:ring-primary border-border shrink-0"
+                />
+                <span className="font-semibold text-sm">{t('registerPatient.consentCheck')}</span>
+              </label>
+              <div className="flex flex-col gap-2 mt-2">
+                <span className="text-xs font-bold text-muted uppercase tracking-wider border-t border-border pt-4">
+                  {t('registerPatient.digitalSignature')}
+                </span>
+                <div className="border border-dashed border-border rounded-xl bg-surface" onMouseUp={saveSignature} onTouchEnd={saveSignature}>
+                  <SignatureCanvas ref={sigCanvasRef} canvasProps={{ className: 'w-full h-40 rounded-xl' }} />
+                </div>
+                <button type="button" onClick={clearSignature} className="text-xs text-primary font-bold ml-auto hover:underline mt-1">
+                  {t('registerPatient.clearSignature')}
+                </button>
+              </div>
+            </motion.div>
+          )}
+
+          {step === 4 && (
+            <motion.div
+              key="step4"
               initial={{ x: 50, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -50, opacity: 0 }}
@@ -254,11 +261,11 @@ export default function RegisterPatient() {
           )}
         </AnimatePresence>
 
-        <div className="flex justify-between mt-auto pt-6 border-t border-border mt-8">
+        <div className="flex justify-between mt-auto pt-6 border-t border-border">
           <Button variant="ghost" onClick={handleBack} disabled={step === 1}>
             {t('registerPatient.back')}
           </Button>
-          {step < 3 ? (
+          {step < 4 ? (
             <Button onClick={handleNext}>{t('registerPatient.next')}</Button>
           ) : (
             <Button variant="primary" onClick={handleSubmit}>

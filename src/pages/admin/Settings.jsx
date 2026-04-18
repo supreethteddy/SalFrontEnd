@@ -76,7 +76,7 @@ export default function Settings() {
         </div>
       </Card>
 
-      <Card title={t('settings.systemTitle')} className="flex flex-col gap-4">
+      <Card title={t('settings.systemTitle')} className="flex flex-col gap-4 overflow-visible">
         <div className="border-b border-border pb-3">
           <h3 className="text-lg font-bold text-text">{t('settings.systemTitle')}</h3>
         </div>

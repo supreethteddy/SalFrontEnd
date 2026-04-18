@@ -228,8 +228,9 @@ export const translations = {
     },
     registerPatient: {
       step1: 'Personal Data',
-      step2: 'Biometrics',
-      step3: 'Review',
+      step2: 'Biometric Capture',
+      step3: 'Informed Consent',
+      step4: 'Review',
       personalData: 'Personal Data',
       fullName: 'Full Name',
       rut: 'RUT / ID Number',
@@ -520,8 +521,9 @@ export const translations = {
     },
     registerPatient: {
       step1: 'Datos personales',
-      step2: 'Biometría',
-      step3: 'Revisión',
+      step2: 'Captura biométrica',
+      step3: 'Consentimiento informado',
+      step4: 'Revisión',
       personalData: 'Datos personales',
       fullName: 'Nombre completo',
       rut: 'RUT / Documento',
