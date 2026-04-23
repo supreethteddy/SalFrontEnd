@@ -1,18 +1,30 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import gsap from 'gsap';
+import { useForm } from 'react-hook-form';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useLanguage } from '../../i18n/LanguageContext';
 import LanguageSelect from '../../i18n/LanguageSelect';
 
 export default function AdminLogin() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const MotionDiv = motion.div;
   const navigate = useNavigate();
   const { login, token, role } = useAuthStore();
   const { t } = useLanguage();
   const meshRef = useRef(null);
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
+    mode: 'all',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
 
   useEffect(() => {
     if (!token) return;
@@ -32,10 +44,8 @@ export default function AdminLogin() {
     }
   }, []);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!email?.trim() || !password) return;
-    login(email, password, 'Admin');
+  const onSubmit = (data) => {
+    login(data.email.trim(), data.password, 'Admin');
     navigate('/admin/dashboard', { replace: true });
   };
 
@@ -67,7 +77,7 @@ export default function AdminLogin() {
 
       <div className="flex flex-1 lg:w-[45%] bg-white items-center justify-center p-6 sm:p-8 lg:p-12 relative shadow-[-20px_0_40px_rgba(0,0,0,0.05)] z-10 w-full overflow-y-auto">
         <div className="w-full max-w-md flex flex-col min-h-[400px]">
-          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
+          <MotionDiv initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6 }}>
             <div className="mb-8 sm:mb-10 lg:mb-12">
               <div className="lg:hidden mb-8 self-center">
                 <img src="/logo-branding.png" alt={t('adminLogin.logoAlt')} className="h-20 w-auto" />
@@ -78,29 +88,55 @@ export default function AdminLogin() {
               <p className="text-muted text-sm sm:text-base">{t('adminLogin.subtitle')}</p>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-text">{t('adminLogin.email')}</label>
                 <input
                   type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  {...register('email', {
+                    required: t('adminLogin.errEmailRequired'),
+                    pattern: {
+                      value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                      message: t('adminLogin.errEmailInvalid'),
+                    },
+                  })}
                   placeholder="e.g. admin@example.com"
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all duration-200 text-text placeholder-muted"
+                  className={`w-full px-4 py-3 rounded-xl border bg-surface focus:outline-none focus:ring-2 transition-all duration-200 text-text placeholder-muted ${
+                    errors.email
+                      ? 'border-red-500 focus:ring-red-500/40 focus:border-red-500'
+                      : 'border-border focus:ring-primary/50 focus:border-primary'
+                  }`}
                 />
+                {errors.email && <span className="text-xs text-red-500 font-medium mt-0.5">{errors.email.message}</span>}
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-text">{t('adminLogin.password')}</label>
                 <input
                   type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  {...register('password', {
+                    required: t('adminLogin.errPasswordRequired'),
+                    minLength: { value: 8, message: t('adminLogin.errPasswordLength') },
+                    validate: (value) =>
+                      /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(value) || t('adminLogin.errPasswordComplexity'),
+                  })}
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all duration-200 text-text placeholder-muted"
+                  className={`w-full px-4 py-3 rounded-xl border bg-surface focus:outline-none focus:ring-2 transition-all duration-200 text-text placeholder-muted ${
+                    errors.password
+                      ? 'border-red-500 focus:ring-red-500/40 focus:border-red-500'
+                      : 'border-border focus:ring-primary/50 focus:border-primary'
+                  }`}
                 />
+                {errors.password && (
+                  <span className="text-xs text-red-500 font-medium mt-0.5">{errors.password.message}</span>
+                )}
+                <div className="flex justify-end mt-1">
+                  <Link to="/admin/forgot-password" className="text-sm text-primary hover:text-primary/80 transition-colors font-medium">
+                    {t('login.forgot')}
+                  </Link>
+                </div>
               </div>
 
               <motion.button
@@ -119,7 +155,7 @@ export default function AdminLogin() {
                 {t('adminLogin.registrarLink')}
               </Link>
             </p>
-          </motion.div>
+          </MotionDiv>
 
           <div className="mt-auto pt-16 text-center">
             <p className="text-xs text-muted font-medium">{t('adminLogin.footer')}</p>

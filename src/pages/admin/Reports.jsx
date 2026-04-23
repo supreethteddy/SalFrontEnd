@@ -11,6 +11,7 @@ import { useLanguage } from '../../i18n/LanguageContext';
 export default function Reports() {
   const { t } = useLanguage();
   const [activeTab, setActiveTab] = useState('frequency');
+  const [timeframe, setTimeframe] = useState('30');
 
   const visitFreqData = useMemo(
     () => [
@@ -74,13 +75,23 @@ export default function Reports() {
     [t]
   );
 
+  const timeframeOptions = useMemo(
+    () => [
+      { value: '7', label: t('reports.last7') },
+      { value: '30', label: t('reports.last30') },
+      { value: '90', label: t('reports.last90') },
+      { value: '365', label: t('reports.last12Months') },
+    ],
+    [t]
+  );
+
   return (
     <div className="flex flex-col gap-6 h-full">
-      <Card className="!p-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      <Card className="!p-4 flex flex-col sm:flex-row items-center justify-between gap-4 overflow-visible">
         <div className="flex items-center gap-4 w-full sm:w-auto">
-          <div className="flex items-center gap-2 bg-surface px-4 py-2 rounded-xl border border-border shrink-0">
+          <div className="flex items-center gap-2 shrink-0 sm:w-48">
             <Calendar size={16} className="text-muted" />
-            <span className="text-sm font-bold text-text">{t('reports.last30')}</span>
+            <Select value={timeframe} onChange={(val) => setTimeframe(val)} options={timeframeOptions} />
           </div>
           <div className="flex-1 sm:w-56">
             <Select value={activeTab} onChange={(val) => setActiveTab(val)} options={tabOptions} />

@@ -23,7 +23,18 @@ export default function SearchPatient() {
   const filteredPatients = useMemo(() => {
     if (!debouncedTerm) return mockPatients;
     const lower = debouncedTerm.toLowerCase();
-    return mockPatients.filter((p) => p.name.toLowerCase().includes(lower) || p.rut.includes(lower) || p.phone.includes(lower));
+    const normalizedQueryPhone = debouncedTerm.replace(/\D/g, '');
+
+    return mockPatients.filter((p) => {
+      const nameMatch = p.name.toLowerCase().includes(lower);
+      const rutMatch = p.rut.includes(lower);
+      const rawPhoneMatch = p.phone.includes(lower);
+      const normalizedPhoneMatch = normalizedQueryPhone
+        ? p.phone.replace(/\D/g, '').includes(normalizedQueryPhone)
+        : false;
+
+      return nameMatch || rutMatch || rawPhoneMatch || normalizedPhoneMatch;
+    });
   }, [debouncedTerm]);
 
   const columns = useMemo(

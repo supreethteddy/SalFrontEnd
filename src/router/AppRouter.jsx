@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import Login from '../pages/auth/Login';
 import AdminLogin from '../pages/auth/AdminLogin';
+import ForgotPassword from '../pages/auth/ForgotPassword';
 import ProtectedRoute from './ProtectedRoute';
 
 // Registrar Pages
@@ -25,6 +26,8 @@ export default function AppRouter() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/forgot-password" element={<ForgotPassword admin />} />
 
         {/* Registrar routes — Registrar role only */}
         <Route element={<ProtectedRoute allowedRoles={['Registrar']} loginRedirect="/login" />}>

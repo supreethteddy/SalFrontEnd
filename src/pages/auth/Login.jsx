@@ -1,17 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import gsap from 'gsap';
+import { useForm } from 'react-hook-form';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useLanguage } from '../../i18n/LanguageContext';
 import LanguageSelect from '../../i18n/LanguageSelect';
 
 export default function Login() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const navigate = useNavigate();
   const { login, token, role } = useAuthStore();
   const { t } = useLanguage();
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm({
+    mode: 'all',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      email: '',
+      password: '',
+    },
+  });
 
   const meshRef = useRef(null);
 
@@ -33,10 +44,8 @@ export default function Login() {
     }
   }, []);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!email?.trim() || !password) return;
-    login(email, password, 'Registrar');
+  const onSubmit = (data) => {
+    login(data.email.trim(), data.password, 'Registrar');
     navigate('/registrar/dashboard', { replace: true });
   };
 
@@ -85,33 +94,54 @@ export default function Login() {
               <p className="text-muted text-sm sm:text-base">{t('login.subtitle')}</p>
             </div>
 
-            <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-text">{t('login.email')}</label>
                 <input
                   type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  {...register('email', {
+                    required: t('login.errEmailRequired'),
+                    pattern: {
+                      value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                      message: t('login.errEmailInvalid'),
+                    },
+                  })}
                   placeholder="e.g. registrar@example.com"
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all duration-200 text-text placeholder-muted placeholder:font-sans"
+                  className={`w-full px-4 py-3 rounded-xl border bg-surface focus:outline-none focus:ring-2 transition-all duration-200 text-text placeholder-muted placeholder:font-sans ${
+                    errors.email
+                      ? 'border-red-500 focus:ring-red-500/40 focus:border-red-500'
+                      : 'border-border focus:ring-primary/50 focus:border-primary'
+                  }`}
                 />
+                {errors.email && <span className="text-xs text-red-500 font-medium mt-0.5">{errors.email.message}</span>}
               </div>
 
               <div className="flex flex-col gap-1.5">
                 <label className="text-sm font-semibold text-text">{t('login.password')}</label>
                 <input
                   type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  autoComplete="current-password"
+                  {...register('password', {
+                    required: t('login.errPasswordRequired'),
+                    minLength: { value: 8, message: t('login.errPasswordLength') },
+                    validate: (value) =>
+                      /(?=.*[a-z])(?=.*[A-Z])(?=.*\d)/.test(value) || t('login.errPasswordComplexity'),
+                  })}
                   placeholder="••••••••"
-                  className="w-full px-4 py-3 rounded-xl border border-border bg-surface focus:outline-none focus:ring-2 focus:ring-primary/50 focus:border-primary transition-all duration-200 text-text placeholder-muted"
+                  className={`w-full px-4 py-3 rounded-xl border bg-surface focus:outline-none focus:ring-2 transition-all duration-200 text-text placeholder-muted ${
+                    errors.password
+                      ? 'border-red-500 focus:ring-red-500/40 focus:border-red-500'
+                      : 'border-border focus:ring-primary/50 focus:border-primary'
+                  }`}
                 />
+                {errors.password && (
+                  <span className="text-xs text-red-500 font-medium mt-0.5">{errors.password.message}</span>
+                )}
                 <div className="flex justify-end mt-1">
-                  <a href="#" className="text-sm text-primary hover:text-primary/80 transition-colors font-medium">
+                  <Link to="/forgot-password" className="text-sm text-primary hover:text-primary/80 transition-colors font-medium">
                     {t('login.forgot')}
-                  </a>
+                  </Link>
                 </div>
               </div>
 

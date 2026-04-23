@@ -19,29 +19,29 @@ export default function Sidebar({ isOpen, onClose }) {
 
   useEffect(() => {
     onClose();
-  }, [location.pathname]);
+  }, [location.pathname, onClose]);
 
   const registrarLinks = useMemo(
     () => [
-      { nameKey: 'nav.dashboard', path: '/registrar/dashboard', icon: LayoutDashboard },
-      { nameKey: 'nav.registerPatient', path: '/registrar/register', icon: UserPlus },
-      { nameKey: 'nav.searchPatient', path: '/registrar/search', icon: Search },
-      { nameKey: 'nav.appointmentUpload', path: '/registrar/upload', icon: Upload },
-      { nameKey: 'nav.settings', path: '/registrar/settings', icon: Settings },
+      { label: t('nav.dashboard'), path: '/registrar/dashboard', icon: LayoutDashboard },
+      { label: t('nav.registerPatient'), path: '/registrar/register', icon: UserPlus },
+      { label: t('nav.searchPatient'), path: '/registrar/search', icon: Search },
+      { label: t('nav.appointmentUpload'), path: '/registrar/upload', icon: Upload },
+      { label: t('nav.settings'), path: '/registrar/settings', icon: Settings },
     ],
-    []
+    [t]
   );
 
   const adminLinks = useMemo(
     () => [
-      { nameKey: 'nav.dashboard', path: '/admin/dashboard', icon: LayoutDashboard },
-      { nameKey: 'nav.userManagement', path: '/admin/users', icon: Users },
-      { nameKey: 'nav.cameraMonitoring', path: '/admin/cameras', icon: Video },
-      { nameKey: 'nav.reports', path: '/admin/reports', icon: BarChart3 },
-      { nameKey: 'nav.messaging', path: '/admin/messaging', icon: MessageSquare },
-      { nameKey: 'nav.settings', path: '/admin/settings', icon: Settings },
+      { label: t('nav.dashboard'), path: '/admin/dashboard', icon: LayoutDashboard },
+      { label: t('nav.userManagement'), path: '/admin/users', icon: Users },
+      { label: t('nav.cameraMonitoring'), path: '/admin/cameras', icon: Video },
+      { label: t('nav.reports'), path: '/admin/reports', icon: BarChart3 },
+      { label: t('nav.messaging'), path: '/admin/messaging', icon: MessageSquare },
+      { label: t('nav.settings'), path: '/admin/settings', icon: Settings },
     ],
-    []
+    [t]
   );
 
   const links = role === 'Admin' ? adminLinks : registrarLinks;
@@ -98,7 +98,7 @@ export default function Sidebar({ isOpen, onClose }) {
                         <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent rounded-l-xl"></div>
                       )}
                       <Icon size={20} className={navActive ? 'text-primary' : 'text-white/70 group-hover:text-white'} />
-                      {t(link.nameKey)}
+                      {link.label}
                     </>
                   )}
                 </NavLink>

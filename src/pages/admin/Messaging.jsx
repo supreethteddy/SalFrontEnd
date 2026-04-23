@@ -1,4 +1,5 @@
 import React, { useRef, useState, useMemo, useCallback } from 'react';
+import { useForm } from 'react-hook-form';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Table from '../../components/ui/Table';
@@ -69,9 +70,30 @@ export default function Messaging() {
   const { t } = useLanguage();
   const fileInputRef = useRef(null);
   const [csvMeta, setCsvMeta] = useState(null);
-  const [template, setTemplate] = useState(
-    'Hello {Name}, you have an appointment on {Date} at {Time} at CESFAM Milano. Reply 1 to confirm or 2 to cancel.'
-  );
+  const {
+    register,
+    setValue,
+    watch,
+    setError,
+    clearErrors,
+    formState: { errors },
+  } = useForm({
+    mode: 'all',
+    reValidateMode: 'onChange',
+    defaultValues: {
+      csvFile: null,
+      template:
+        'Hello {Name}, you have an appointment on {Date} at {Time} at CESFAM Milano. Reply 1 to confirm or 2 to cancel.',
+    },
+  });
+  const template = watch('template') || '';
+  const csvFileRegistration = register('csvFile', {
+    validate: (file) => {
+      if (!file) return t('messaging.errCsvRequired');
+      if (!String(file.name || '').toLowerCase().endsWith('.csv')) return t('messaging.errCsvInvalid');
+      return true;
+    },
+  });
 
   const translateStatus = useCallback(
     (status) => {
@@ -84,23 +106,47 @@ export default function Messaging() {
   const handleCsvChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setValue('csvFile', file, { shouldValidate: true });
     if (!file.name.toLowerCase().endsWith('.csv')) {
-      toast.error(t('messaging.toastCsvInvalid'));
+      setError('csvFile', { type: 'manual', message: t('messaging.errCsvInvalid') });
       return;
     }
+    clearErrors('csvFile');
     setCsvMeta({ name: file.name, rows: 120 });
     toast.success(`${t('messaging.toastCsvLoaded')} ${file.name}`);
   };
 
   const handleTest = () => {
+    const message = (watch('template') || '').trim();
+    if (!message) {
+      setError('template', { type: 'manual', message: t('messaging.errTemplateRequired') });
+      return;
+    }
+    if (message.length > 160) {
+      setError('template', { type: 'manual', message: t('messaging.errTemplateMax') });
+      return;
+    }
+    clearErrors('template');
     toast.success(t('messaging.toastTestSent'));
   };
 
   const handleBulk = () => {
-    if (!csvMeta) {
-      toast.error(t('messaging.toastUploadFirst'));
+    const message = (watch('template') || '').trim();
+    if (!message) {
+      setError('template', { type: 'manual', message: t('messaging.errTemplateRequired') });
       return;
     }
+    if (message.length > 160) {
+      setError('template', { type: 'manual', message: t('messaging.errTemplateMax') });
+      return;
+    }
+    clearErrors('template');
+
+    if (!csvMeta) {
+      setError('csvFile', { type: 'manual', message: t('messaging.errCsvRequired') });
+      return;
+    }
+    clearErrors('csvFile');
     toast.success(t('messaging.toastBulk', { n: csvMeta.rows }));
   };
 
@@ -187,7 +233,17 @@ export default function Messaging() {
       <div className="flex flex-col gap-6 sm:gap-8 lg:gap-10">
         <Card className="flex flex-col gap-4 shadow-sm sm:gap-5">
           <StepHeading step={1} title={t('messaging.uploadTitle')} description={t('messaging.uploadDesc')} />
-          <input ref={fileInputRef} type="file" accept=".csv,text/csv" className="hidden" onChange={handleCsvChange} />
+          <input
+            {...csvFileRegistration}
+            ref={(el) => {
+              csvFileRegistration.ref(el);
+              fileInputRef.current = el;
+            }}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            onChange={handleCsvChange}
+          />
           <div className="flex flex-col gap-4 rounded-xl border border-dashed border-border bg-surface/60 p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:p-5">
             <div className="flex min-w-0 items-start gap-3 sm:items-center">
               <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-border bg-white text-muted sm:h-11 sm:w-11">
@@ -207,6 +263,7 @@ export default function Messaging() {
               {t('messaging.chooseFile')}
             </Button>
           </div>
+          {errors.csvFile && <p className="-mt-1 text-sm text-red-500 font-medium">{errors.csvFile.message}</p>}
           {csvMeta && (
             <div className="flex flex-col gap-2 rounded-lg border border-success/20 bg-success/10 px-3 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:py-2.5">
               <span className="min-w-0 text-sm text-text">
@@ -230,7 +287,11 @@ export default function Messaging() {
                 <button
                   key={tag}
                   type="button"
-                  onClick={() => setTemplate((prev) => prev + ' ' + tag)}
+                  onClick={() => {
+                    const nextValue = `${template}${template ? ' ' : ''}${tag}`;
+                    setValue('template', nextValue, { shouldValidate: true });
+                    clearErrors('template');
+                  }}
                   className="min-h-[44px] touch-manipulation rounded-lg border border-border bg-surface px-3 py-2.5 text-xs font-bold transition-colors hover:bg-white active:bg-white sm:min-h-0 sm:px-2.5 sm:py-1.5"
                 >
                   {tag}
@@ -238,12 +299,24 @@ export default function Messaging() {
               ))}
             </div>
             <textarea
-              className="min-h-[11rem] w-full resize-y rounded-xl border border-border bg-surface p-3 text-base font-medium leading-relaxed text-text touch-manipulation focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/40 sm:min-h-[140px] sm:p-4 sm:text-sm"
+              className={`min-h-[11rem] w-full resize-y rounded-xl border bg-surface p-3 text-base font-medium leading-relaxed text-text touch-manipulation focus:outline-none focus:ring-2 sm:min-h-[140px] sm:p-4 sm:text-sm ${
+                errors.template
+                  ? 'border-red-500 focus:border-red-500 focus:ring-red-500/40'
+                  : 'border-border focus:border-primary focus:ring-primary/40'
+              }`}
               value={template}
-              onChange={(e) => setTemplate(e.target.value)}
+              {...register('template', {
+                validate: (value) => {
+                  if (!value?.trim()) return t('messaging.errTemplateRequired');
+                  if (value.length > 160) return t('messaging.errTemplateMax');
+                  return true;
+                },
+                onChange: () => clearErrors('template'),
+              })}
               autoComplete="off"
               spellCheck="false"
             />
+            {errors.template && <p className="-mt-1 text-sm text-red-500 font-medium">{errors.template.message}</p>}
             <div className="flex justify-end text-[10px] font-bold uppercase tracking-wider text-muted sm:text-[11px]">
               {template.length} / 160
             </div>

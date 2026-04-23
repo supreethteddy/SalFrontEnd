@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo } from 'react';
+import { useForm } from 'react-hook-form';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Table from '../../components/ui/Table';
@@ -10,15 +11,38 @@ import { useLanguage } from '../../i18n/LanguageContext';
 
 export default function AppointmentUpload() {
   const { t } = useLanguage();
+  const {
+    register,
+    setValue,
+    clearErrors,
+    setError,
+    formState: { errors },
+  } = useForm({
+    mode: 'all',
+    reValidateMode: 'onChange',
+    defaultValues: { csvFile: null },
+  });
   const [data, setData] = useState(mockAppointments);
   const [isSending, setIsSending] = useState(false);
   const [sendProgress, setSendProgress] = useState({ total: 0, sent: 0, failed: 0 });
   const [statuses, setStatuses] = useState({});
   const fileInputRef = useRef(null);
+  const csvFileRegistration = register('csvFile', {
+    validate: (file) => {
+      if (!file) return t('appointmentUpload.errUploadRequired');
+      if (!String(file.name || '').toLowerCase().endsWith('.csv')) return t('appointmentUpload.errUploadInvalid');
+      return true;
+    },
+  });
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setValue('csvFile', file, { shouldValidate: true });
+    if (!file.name.toLowerCase().endsWith('.csv')) {
+      setError('csvFile', { type: 'manual', message: t('appointmentUpload.errUploadInvalid') });
+      return;
+    }
 
     Papa.parse(file, {
       header: true,
@@ -34,11 +58,17 @@ export default function AppointmentUpload() {
         setData(parsed);
         setStatuses({});
         setSendProgress({ total: 0, sent: 0, failed: 0 });
+        clearErrors('csvFile');
       },
     });
   };
 
   const handleSendReminders = () => {
+    if (!data.length) {
+      setError('csvFile', { type: 'manual', message: t('appointmentUpload.errUploadRequired') });
+      return;
+    }
+
     if (data.length === 0) return;
     setIsSending(true);
     setSendProgress({ total: data.length, sent: 0, failed: 0 });
@@ -111,7 +141,17 @@ export default function AppointmentUpload() {
           tabIndex={0}
           className="border-2 border-dashed border-border rounded-2xl p-10 flex flex-col items-center justify-center text-center cursor-pointer hover:bg-surface hover:border-primary transition-all group"
         >
-          <input type="file" ref={fileInputRef} onChange={handleFileUpload} accept=".csv" className="hidden" />
+          <input
+            type="file"
+            {...csvFileRegistration}
+            ref={(el) => {
+              csvFileRegistration.ref(el);
+              fileInputRef.current = el;
+            }}
+            onChange={handleFileUpload}
+            accept=".csv"
+            className="hidden"
+          />
           <div className="w-16 h-16 bg-surface group-hover:bg-primary/10 rounded-full flex items-center justify-center mb-4 transition-colors">
             <UploadCloud size={32} className="text-muted group-hover:text-primary transition-colors" />
           </div>
@@ -120,6 +160,7 @@ export default function AppointmentUpload() {
           </h3>
           <p className="text-muted text-sm max-w-sm mt-4">{t('appointmentUpload.hint')}</p>
         </div>
+        {errors.csvFile && <p className="mt-3 text-sm text-red-500 font-medium">{errors.csvFile.message}</p>}
       </Card>
 
       <Card className="flex flex-col gap-4">
