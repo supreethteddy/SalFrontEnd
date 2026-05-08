@@ -2,8 +2,10 @@ import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { motion } from 'framer-motion';
+import toast from 'react-hot-toast';
 import LanguageSelect from '../../i18n/LanguageSelect';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { forgotPasswordRequest } from '../../api/auth';
 
 export default function ForgotPassword({ admin = false }) {
   const { t } = useLanguage();
@@ -20,8 +22,13 @@ export default function ForgotPassword({ admin = false }) {
 
   const loginPath = admin ? '/admin/login' : '/login';
 
-  const onSubmit = (data) => {
-    setSubmittedEmail(data.email.trim());
+  const onSubmit = async (data) => {
+    try {
+      await forgotPasswordRequest(data.email.trim());
+      setSubmittedEmail(data.email.trim());
+    } catch (error) {
+      toast.error(error?.message || t('forgotPassword.sendLink'));
+    }
   };
 
   return (

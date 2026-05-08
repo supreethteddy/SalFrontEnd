@@ -2,22 +2,44 @@ import React, { useState, useEffect, useMemo } from 'react';
 import Card from '../../components/ui/Card';
 import Table from '../../components/ui/Table';
 import Badge from '../../components/ui/Badge';
-import { mockVisits } from '../../utils/mockData';
+import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
 import { Camera, CheckCircle, Video } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { listCameras } from '../../api/cameras';
+import { listVisits } from '../../api/visits';
 
 export default function CameraMonitoring() {
   const { t } = useLanguage();
-  const [logs, setLogs] = useState(mockVisits.slice(0, 5));
+  const [logs, setLogs] = useState([]);
+  const [cameras, setCameras] = useState([]);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setLogs((prev) => {
-        const newLog = mockVisits[Math.floor(Math.random() * mockVisits.length)];
-        return [newLog, ...prev.slice(0, 9)];
-      });
-    }, 4000);
+    let active = true;
+    const load = async () => {
+      try {
+        const [cameraItems, visitResponse] = await Promise.all([
+          listCameras(),
+          listVisits({ page: 1, page_size: 20 }),
+        ]);
+        if (!active) return;
+        setCameras(cameraItems || []);
+        const mappedLogs = (visitResponse.items || []).map((v) => ({
+          id: v.id,
+          timestamp: new Date(v.timestamp).toLocaleString(),
+          camera: `#${v.camera_id}`,
+          patientName: v.user_id ? `User ${String(v.user_id).slice(0, 8)}` : 'Unknown',
+          patientPhoto: `https://ui-avatars.com/api/?name=${encodeURIComponent(v.user_id ? 'Known User' : 'Unknown')}&background=2974B7&color=fff`,
+          confidence: v.confidence_score != null ? `${Math.round(v.confidence_score * 100)}%` : 'N/A',
+          confidenceValue: v.confidence_score != null ? Number(v.confidence_score) : 0,
+        }));
+        setLogs(mappedLogs);
+      } catch (error) {
+        toast.error(error?.message || 'Failed to load monitoring data');
+      }
+    };
+    load();
+    const interval = setInterval(load, 10000);
     return () => clearInterval(interval);
   }, []);
 
@@ -56,13 +78,18 @@ export default function CameraMonitoring() {
     [t]
   );
 
-  const labels = useMemo(
-    () => [
-      { num: 1, place: t('cameras.mainEntrance') },
-      { num: 2, place: t('cameras.secondary') },
-    ],
-    [t]
-  );
+  const labels = useMemo(() => {
+    if (!cameras.length) {
+      return [
+        { num: 1, place: t('cameras.mainEntrance') },
+        { num: 2, place: t('cameras.secondary') },
+      ];
+    }
+    return cameras.slice(0, 2).map((c, idx) => ({
+      num: c.id ?? idx + 1,
+      place: c.location_zone || c.camera_name || `Camera ${idx + 1}`,
+    }));
+  }, [t, cameras]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -107,13 +134,13 @@ export default function CameraMonitoring() {
               <div className="w-[100px] shrink-0 flex flex-col gap-1.5 border-l border-border pl-4">
                 <div className="flex justify-between text-[9px] font-bold uppercase tracking-wider text-muted">
                   <span>{t('cameras.confidence')}</span>
-                  <span className="text-success font-mono">{logs[0]?.confidence}</span>
+                  <span className="text-success font-mono">{logs[0]?.confidence || 'N/A'}</span>
                 </div>
                 <div className="h-1.5 w-full bg-border rounded-full overflow-hidden">
                   <motion.div
                     key={logs[0]?.id}
                     initial={{ width: 0 }}
-                    animate={{ width: `${Number(logs[0]?.confidence) * 100}%` }}
+                    animate={{ width: `${Math.min(100, Math.max(0, (logs[0]?.confidenceValue || 0) * 100))}%` }}
                     className="h-full bg-success"
                   />
                 </div>

@@ -5,17 +5,10 @@ import Button from '../../components/ui/Button';
 import Table from '../../components/ui/Table';
 import Badge from '../../components/ui/Badge';
 import { Upload, Send, TestTube } from 'lucide-react';
-import { mockMessageLogs } from '../../utils/mockData';
 import toast from 'react-hot-toast';
 import { useLanguage } from '../../i18n/LanguageContext';
 import { cn } from '../../utils/cn';
-
-const mockCapturedReplies = [
-  { id: 'r-1', recipient: 'Alejandro Silva', reply: '1', channel: 'SMS', capturedAt: '2025-03-25 09:14' },
-  { id: 'r-2', recipient: 'Camila Miranda', reply: '1', channel: 'WhatsApp', capturedAt: '2025-03-25 09:18' },
-  { id: 'r-3', recipient: 'Diego Reyes', reply: '2', channel: 'SMS', capturedAt: '2025-03-25 09:22' },
-  { id: 'r-4', recipient: 'Valentina Castro', reply: '1', channel: 'WhatsApp', capturedAt: '2025-03-25 09:31' },
-];
+import { bulkSend, getMessageLogs, getReplies, testSend, uploadRecipients } from '../../api/messaging';
 
 function StepHeading({ step, title, description }) {
   return (
@@ -70,6 +63,12 @@ export default function Messaging() {
   const { t } = useLanguage();
   const fileInputRef = useRef(null);
   const [csvMeta, setCsvMeta] = useState(null);
+  const [recipientRows, setRecipientRows] = useState([]);
+  const [messageLogs, setMessageLogs] = useState([]);
+  const [capturedReplies, setCapturedReplies] = useState([]);
+  const [isBulkSending, setIsBulkSending] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(0);
+  const [bulkProgressLabel, setBulkProgressLabel] = useState('');
   const {
     register,
     setValue,
@@ -87,10 +86,12 @@ export default function Messaging() {
     },
   });
   const template = watch('template') || '';
+  const channel = 'email';
   const csvFileRegistration = register('csvFile', {
     validate: (file) => {
       if (!file) return t('messaging.errCsvRequired');
-      if (!String(file.name || '').toLowerCase().endsWith('.csv')) return t('messaging.errCsvInvalid');
+      const name = String(file.name || '').toLowerCase();
+      if (!(name.endsWith('.csv') || name.endsWith('.xlsx'))) return t('messaging.errCsvInvalid');
       return true;
     },
   });
@@ -107,16 +108,31 @@ export default function Messaging() {
     const file = e.target.files?.[0];
     if (!file) return;
     setValue('csvFile', file, { shouldValidate: true });
-    if (!file.name.toLowerCase().endsWith('.csv')) {
+    const name = file.name.toLowerCase();
+    if (!(name.endsWith('.csv') || name.endsWith('.xlsx'))) {
       setError('csvFile', { type: 'manual', message: t('messaging.errCsvInvalid') });
       return;
     }
     clearErrors('csvFile');
-    setCsvMeta({ name: file.name, rows: 120 });
-    toast.success(`${t('messaging.toastCsvLoaded')} ${file.name}`);
+    uploadRecipients(file)
+      .then((response) => {
+        const rows = response.rows || [];
+        setCsvMeta({ name: file.name, rows: rows.length });
+        const recipients = rows
+          .map((x) => ({
+            phone: (x.email || x.phone || '').trim(),
+            fields: x.fields || {},
+          }))
+          .filter((x) => x.phone.includes('@'));
+        setRecipientRows(recipients);
+        toast.success(`${t('messaging.toastCsvLoaded')} ${file.name}`);
+      })
+      .catch((error) => {
+        setError('csvFile', { type: 'manual', message: error?.message || t('messaging.errCsvInvalid') });
+      });
   };
 
-  const handleTest = () => {
+  const handleTest = async () => {
     const message = (watch('template') || '').trim();
     if (!message) {
       setError('template', { type: 'manual', message: t('messaging.errTemplateRequired') });
@@ -127,10 +143,20 @@ export default function Messaging() {
       return;
     }
     clearErrors('template');
-    toast.success(t('messaging.toastTestSent'));
+    try {
+      const email = recipientRows[0]?.phone;
+      if (!email) {
+        setError('csvFile', { type: 'manual', message: 'CSV must contain at least one valid email' });
+        return;
+      }
+      await testSend({ phone: email, channel, body: message });
+      toast.success(t('messaging.toastTestSent'));
+    } catch (error) {
+      toast.error(error?.message || t('messaging.toastTestSent'));
+    }
   };
 
-  const handleBulk = () => {
+  const handleBulk = async () => {
     const message = (watch('template') || '').trim();
     if (!message) {
       setError('template', { type: 'manual', message: t('messaging.errTemplateRequired') });
@@ -146,8 +172,65 @@ export default function Messaging() {
       setError('csvFile', { type: 'manual', message: t('messaging.errCsvRequired') });
       return;
     }
+    if (isBulkSending) return;
     clearErrors('csvFile');
-    toast.success(t('messaging.toastBulk', { n: csvMeta.rows }));
+
+    setIsBulkSending(true);
+    setBulkProgress(8);
+    setBulkProgressLabel('Preparing recipients...');
+
+    let progress = 8;
+    const timer = setInterval(() => {
+      progress = Math.min(progress + 7, 92);
+      setBulkProgress(progress);
+      if (progress < 30) setBulkProgressLabel('Uploading batch...');
+      else if (progress < 65) setBulkProgressLabel('Sending reminders...');
+      else setBulkProgressLabel('Finalizing logs...');
+    }, 450);
+
+    try {
+      await bulkSend({
+        recipient_phones: recipientRows.map((x) => x.phone),
+        recipients: recipientRows,
+        channel,
+        template_body: message,
+      });
+      clearInterval(timer);
+      setBulkProgress(100);
+      setBulkProgressLabel('Completed');
+      toast.success(t('messaging.toastBulk', { n: csvMeta.rows }));
+      const [logsResponse, repliesResponse] = await Promise.all([
+        getMessageLogs({ page: 1, page_size: 50 }),
+        getReplies({ page: 1, page_size: 50 }),
+      ]);
+      setMessageLogs(
+        (logsResponse.items || []).map((x) => ({
+          id: x.id,
+          recipient: x.recipient_phone,
+          channel: String(x.channel || '').toUpperCase(),
+          timestamp: x.sent_at || '-',
+          status: x.status || 'No Response',
+        }))
+      );
+      setCapturedReplies(
+        (repliesResponse.items || []).map((x) => ({
+          id: x.id,
+          recipient: x.sender_phone,
+          reply: x.body || '',
+          channel: String(x.channel || '').toUpperCase(),
+          capturedAt: x.received_at,
+        }))
+      );
+    } catch (error) {
+      clearInterval(timer);
+      toast.error(error?.message || t('messaging.toastBulk', { n: csvMeta.rows }));
+    } finally {
+      setTimeout(() => {
+        setIsBulkSending(false);
+        setBulkProgress(0);
+        setBulkProgressLabel('');
+      }, 700);
+    }
   };
 
   const logColumns = useMemo(
@@ -240,7 +323,7 @@ export default function Messaging() {
               fileInputRef.current = el;
             }}
             type="file"
-            accept=".csv,text/csv"
+            accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
             className="hidden"
             onChange={handleCsvChange}
           />
@@ -325,6 +408,7 @@ export default function Messaging() {
             <Button
               variant="outline"
               onClick={handleTest}
+              disabled={isBulkSending}
               className="h-11 min-h-[44px] w-full touch-manipulation gap-2 sm:h-auto sm:min-h-0 sm:w-auto sm:flex-1 md:flex-initial"
             >
               <TestTube className="h-[18px] w-[18px] shrink-0" aria-hidden /> {t('messaging.sendTest')}
@@ -332,11 +416,27 @@ export default function Messaging() {
             <Button
               variant="accent"
               onClick={handleBulk}
-              className="h-11 min-h-[44px] w-full touch-manipulation gap-2 sm:h-auto sm:min-h-0 sm:w-auto sm:flex-1 md:flex-initial"
+              disabled={isBulkSending}
+              className="h-11 min-h-[44px] w-full touch-manipulation gap-2 sm:h-auto sm:min-h-0 sm:w-auto sm:flex-1 md:flex-initial disabled:opacity-70"
             >
-              <Send className="h-[18px] w-[18px] shrink-0" aria-hidden /> {t('messaging.sendBulk')}
+              <Send className={`h-[18px] w-[18px] shrink-0 ${isBulkSending ? 'animate-pulse' : ''}`} aria-hidden />
+              {isBulkSending ? 'Sending...' : t('messaging.sendBulk')}
             </Button>
           </div>
+          {isBulkSending && (
+            <div className="mt-2 rounded-xl border border-primary/20 bg-primary/5 px-3 py-3">
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold text-primary">
+                <span>{bulkProgressLabel || 'Sending...'}</span>
+                <span>{bulkProgress}%</span>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-white/70">
+                <div
+                  className="h-full rounded-full bg-primary transition-all duration-300 ease-out"
+                  style={{ width: `${bulkProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
         </Card>
 
         <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2 lg:items-stretch lg:gap-6 xl:gap-8">
@@ -354,7 +454,7 @@ export default function Messaging() {
               </div>
             </div>
             <TableScrollRegion>
-              <Table data={mockCapturedReplies} columns={captureColumns} className="border-none shadow-none rounded-none w-full" />
+              <Table data={capturedReplies} columns={captureColumns} className="border-none shadow-none rounded-none w-full" />
             </TableScrollRegion>
           </Card>
 
@@ -372,7 +472,7 @@ export default function Messaging() {
               </div>
             </div>
             <TableScrollRegion>
-              <Table data={mockMessageLogs} columns={logColumns} className="border-none shadow-none rounded-none w-full" />
+              <Table data={messageLogs} columns={logColumns} className="border-none shadow-none rounded-none w-full" />
             </TableScrollRegion>
           </Card>
         </div>

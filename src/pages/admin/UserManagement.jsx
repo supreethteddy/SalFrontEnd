@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
@@ -8,13 +8,14 @@ import Modal from '../../components/ui/Modal';
 import Input from '../../components/ui/Input';
 import Select from '../../components/ui/Select';
 import { UserPlus, Users } from 'lucide-react';
-import { mockUsers } from '../../utils/mockData';
 import toast from 'react-hot-toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { createUser, listUsers, setUserStatus, updateUser } from '../../api/users';
 
 export default function UserManagement() {
   const { t } = useLanguage();
-  const [users, setUsers] = useState(mockUsers);
+  const [users, setUsers] = useState([]);
+  const [isBusy, setIsBusy] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState(null);
   const {
@@ -35,6 +36,30 @@ export default function UserManagement() {
   });
 
   const isEditMode = editingUserId !== null;
+
+  const mapUser = useCallback(
+    (u) => ({
+      id: u.id,
+      name: u.full_name,
+      email: u.email,
+      role: u.role,
+      status: u.is_active ? 'Active' : 'Disabled',
+    }),
+    []
+  );
+
+  const loadUsers = useCallback(async () => {
+    try {
+      const response = await listUsers({ page: 1, page_size: 100 });
+      setUsers((response.items || []).map(mapUser));
+    } catch (error) {
+      toast.error(error?.message || 'Failed to load users');
+    }
+  }, [mapUser]);
+
+  useEffect(() => {
+    loadUsers();
+  }, [loadUsers]);
 
   const resetForm = () => {
     reset({ name: '', email: '', role: 'Registrar', password: '' });
@@ -62,16 +87,21 @@ export default function UserManagement() {
     resetForm();
   };
 
-  const handleToggleStatus = useCallback((user) => {
+  const handleToggleStatus = useCallback(async (user) => {
     if (user.status === 'Active') {
       const shouldDisable = window.confirm(t('users.disableConfirm', { name: user.name }));
       if (!shouldDisable) return;
     }
 
-    const nextStatus = user.status === 'Active' ? 'Disabled' : 'Active';
-    setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, status: nextStatus } : u)));
-    toast.success(nextStatus === 'Active' ? t('users.enabledSuccess') : t('users.disabledSuccess'));
-  }, [t]);
+    try {
+      const shouldEnable = user.status !== 'Active';
+      const updated = await setUserStatus(user.id, shouldEnable);
+      setUsers((prev) => prev.map((u) => (u.id === user.id ? mapUser(updated) : u)));
+      toast.success(shouldEnable ? t('users.enabledSuccess') : t('users.disabledSuccess'));
+    } catch (error) {
+      toast.error(error?.message || t('users.cancel'));
+    }
+  }, [t, mapUser]);
 
   const columns = useMemo(
     () => [
@@ -134,28 +164,42 @@ export default function UserManagement() {
     [t]
   );
 
-  const onSubmit = (formData) => {
+  const onSubmit = async (formData) => {
+    setIsBusy(true);
     if (isEditMode) {
-      setUsers((prev) =>
-        prev.map((u) =>
-          u.id === editingUserId
-            ? {
-                ...u,
-                name: formData.name,
-                email: formData.email,
-                role: formData.role,
-              }
-            : u
-        )
-      );
-      toast.success(t('users.updatedSuccess'));
-      closeModal();
+      try {
+        const payload = {
+          full_name: formData.name,
+          email: formData.email,
+          role: formData.role,
+        };
+        const updated = await updateUser(editingUserId, payload);
+        setUsers((prev) => prev.map((u) => (u.id === editingUserId ? mapUser(updated) : u)));
+        toast.success(t('users.updatedSuccess'));
+        closeModal();
+      } catch (error) {
+        toast.error(error?.message || t('users.updatedSuccess'));
+      } finally {
+        setIsBusy(false);
+      }
       return;
     }
 
-    setUsers((prev) => [...prev, { id: Date.now(), ...formData, status: 'Active' }]);
-    toast.success(t('users.success'));
-    closeModal();
+    try {
+      const created = await createUser({
+        full_name: formData.name,
+        email: formData.email,
+        password: formData.password,
+        role: formData.role,
+      });
+      setUsers((prev) => [mapUser(created), ...prev]);
+      toast.success(t('users.success'));
+      closeModal();
+    } catch (error) {
+      toast.error(error?.message || t('users.success'));
+    } finally {
+      setIsBusy(false);
+    }
   };
 
   return (
@@ -228,10 +272,10 @@ export default function UserManagement() {
           )}
 
           <div className="flex justify-end gap-3 mt-4 pt-4 border-t border-border">
-            <Button variant="ghost" type="button" onClick={closeModal}>
+            <Button variant="ghost" type="button" onClick={closeModal} disabled={isBusy}>
               {t('users.cancel')}
             </Button>
-            <Button variant="primary" type="submit">
+            <Button variant="primary" type="submit" disabled={isBusy}>
               {isEditMode ? t('users.saveChanges') : t('users.createUser')}
             </Button>
           </div>

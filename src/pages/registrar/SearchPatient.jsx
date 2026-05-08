@@ -4,14 +4,44 @@ import Table from '../../components/ui/Table';
 import Drawer from '../../components/ui/Drawer';
 import Badge from '../../components/ui/Badge';
 import { Search } from 'lucide-react';
-import { mockPatients } from '../../utils/mockData';
+import toast from 'react-hot-toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { listPatients } from '../../api/patients';
 
 export default function SearchPatient() {
   const { t } = useLanguage();
   const [searchTerm, setSearchTerm] = useState('');
   const [debouncedTerm, setDebouncedTerm] = useState('');
   const [selectedPatient, setSelectedPatient] = useState(null);
+  const [patients, setPatients] = useState([]);
+
+  React.useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await listPatients({ page: 1, page_size: 100 });
+        if (!active) return;
+        const mapped = (response.items || []).map((p) => ({
+          id: p.id,
+          clinicalId: p.clinical_id || '-',
+          name: p.full_name,
+          rut: p.rut || '-',
+          phone: p.phone || '-',
+          address: p.address || '-',
+          consentStatus: p.consent_given ? 'Signed' : 'Pending',
+          lastVisit: p.updated_at || p.created_at || '',
+          photoUrl: null,
+        }));
+        setPatients(mapped);
+      } catch (error) {
+        toast.error(error?.message || 'Failed to load patients');
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     const handler = setTimeout(() => {
@@ -21,21 +51,22 @@ export default function SearchPatient() {
   }, [searchTerm]);
 
   const filteredPatients = useMemo(() => {
-    if (!debouncedTerm) return mockPatients;
+    if (!debouncedTerm) return patients;
     const lower = debouncedTerm.toLowerCase();
     const normalizedQueryPhone = debouncedTerm.replace(/\D/g, '');
 
-    return mockPatients.filter((p) => {
+    return patients.filter((p) => {
       const nameMatch = p.name.toLowerCase().includes(lower);
+      const clinicalIdMatch = p.clinicalId.toLowerCase().includes(lower);
       const rutMatch = p.rut.includes(lower);
       const rawPhoneMatch = p.phone.includes(lower);
       const normalizedPhoneMatch = normalizedQueryPhone
         ? p.phone.replace(/\D/g, '').includes(normalizedQueryPhone)
         : false;
 
-      return nameMatch || rutMatch || rawPhoneMatch || normalizedPhoneMatch;
+      return nameMatch || clinicalIdMatch || rutMatch || rawPhoneMatch || normalizedPhoneMatch;
     });
-  }, [debouncedTerm]);
+  }, [debouncedTerm, patients]);
 
   const columns = useMemo(
     () => [
@@ -43,6 +74,11 @@ export default function SearchPatient() {
         accessorKey: 'name',
         header: t('searchPatient.colName'),
         cell: (info) => <span className="font-bold">{info.getValue()}</span>,
+      },
+      {
+        accessorKey: 'clinicalId',
+        header: 'Unique ID',
+        cell: (info) => <span className="font-mono text-muted text-sm">{info.getValue()}</span>,
       },
       {
         accessorKey: 'rut',
@@ -102,11 +138,19 @@ export default function SearchPatient() {
         {selectedPatient && (
           <div className="flex flex-col gap-6">
             <div className="flex flex-col items-center justify-center bg-surface p-6 rounded-2xl border border-border">
-              <img src={selectedPatient.photoUrl} alt="" className="w-32 h-32 rounded-full border-4 border-white shadow-sm mb-4" />
+              <img
+                src={
+                  selectedPatient.photoUrl ||
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedPatient.name)}&background=2974B7&color=fff`
+                }
+                alt=""
+                className="w-32 h-32 rounded-full border-4 border-white shadow-sm mb-4"
+              />
               <Badge variant={selectedPatient.consentStatus === 'Signed' ? 'success' : 'warning'}>
                 {t('searchPatient.consent')}: {consentLabel(selectedPatient.consentStatus)}
               </Badge>
               <h2 className="text-2xl font-bold mt-4 text-center">{selectedPatient.name}</h2>
+              <p className="font-mono text-muted">{selectedPatient.clinicalId}</p>
               <p className="font-mono text-muted">{selectedPatient.rut}</p>
             </div>
 

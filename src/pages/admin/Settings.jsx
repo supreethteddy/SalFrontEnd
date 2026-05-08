@@ -7,6 +7,14 @@ import Select from '../../components/ui/Select';
 import ChangePasswordCard from '../../components/settings/ChangePasswordCard';
 import toast from 'react-hot-toast';
 import { useLanguage } from '../../i18n/LanguageContext';
+import {
+  getSettingsBundle,
+  updateEmailSettings,
+  updateFaceSettings,
+  updateSmsSettings,
+  updateSystemSettings,
+  updateWhatsappSettings,
+} from '../../api/settings';
 
 export default function Settings() {
   const { t } = useLanguage();
@@ -14,6 +22,8 @@ export default function Settings() {
     register,
     control,
     trigger,
+    reset,
+    getValues,
     formState: { errors },
   } = useForm({
     mode: 'all',
@@ -24,6 +34,12 @@ export default function Settings() {
       providerName: 'Twilio',
       apiKey: 'sk_test_1234567890abcdef',
       senderId: 'Salud360',
+      smtpHost: 'smtp.gmail.com',
+      smtpPort: 587,
+      smtpUsername: '',
+      smtpPassword: '',
+      smtpFromEmail: '',
+      smtpUseTls: true,
       waPhone: '+56912345678',
       waToken: 'EAAJXxYz...',
       webhookUrl: 'https://api.saludtemuco.cl/webhook/whatsapp',
@@ -33,10 +49,57 @@ export default function Settings() {
     },
   });
   const [faceThresholdLabel, setFaceThresholdLabel] = React.useState(0.5);
+  const [loaded, setLoaded] = React.useState(false);
+
+  React.useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const bundle = await getSettingsBundle();
+        if (!active) return;
+        const face = bundle.face || {};
+        const sms = bundle.sms || {};
+        const email = bundle.email || {};
+        const wa = bundle.whatsapp || {};
+        const system = bundle.system || {};
+        if (typeof face.threshold === 'number') {
+          setFaceThresholdLabel(face.threshold);
+        }
+        reset({
+          faceThreshold: Number(face.threshold ?? 0.5),
+          fps: Number(face.fps ?? 3),
+          providerName: sms.provider_name || 'Twilio',
+          apiKey: sms.api_key || '',
+          senderId: sms.from_number || 'Salud360',
+          smtpHost: email.smtp_host || 'smtp.gmail.com',
+          smtpPort: Number(email.smtp_port || 587),
+          smtpUsername: email.smtp_username || '',
+          smtpPassword: email.smtp_password || '',
+          smtpFromEmail: email.smtp_from_email || '',
+          smtpUseTls: email.smtp_use_tls !== 'false',
+          waPhone: wa.phone_number_id || '',
+          waToken: wa.access_token || '',
+          webhookUrl: wa.webhook_url || '',
+          systemName: system.system_name || 'Salud360',
+          institutionName: system.institution_name || system.site_name || 'CESFAM Milano — Temuco',
+          timezone: system.timezone || 'America/Santiago',
+        });
+      } catch (error) {
+        toast.error(error?.message || 'Failed to load settings');
+      } finally {
+        if (active) setLoaded(true);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [reset]);
 
   const sectionFields = {
     face: ['faceThreshold', 'fps'],
     sms: ['providerName', 'apiKey', 'senderId'],
+    email: ['smtpHost', 'smtpPort', 'smtpUsername', 'smtpPassword', 'smtpFromEmail', 'smtpUseTls'],
     wa: ['waPhone', 'waToken', 'webhookUrl'],
     system: ['institutionName', 'timezone'],
   };
@@ -44,8 +107,52 @@ export default function Settings() {
   const handleSave = async (section, toastKey) => {
     const isValid = await trigger(sectionFields[section]);
     if (!isValid) return;
-    toast.success(t(`settings.${toastKey}`));
+    try {
+      const values = getValues();
+      if (section === 'face') {
+        await updateFaceSettings({
+          threshold: Number(values.faceThreshold ?? 0.5),
+          fps: Number(values.fps ?? 3),
+        });
+      }
+      if (section === 'sms') {
+        await updateSmsSettings({
+          from_number: values.senderId,
+        });
+      }
+      if (section === 'wa') {
+        await updateWhatsappSettings({
+          phone_number_id: values.waPhone,
+          access_token: values.waToken,
+          webhook_url: values.webhookUrl,
+        });
+      }
+      if (section === 'email') {
+        await updateEmailSettings({
+          smtp_host: values.smtpHost,
+          smtp_port: Number(values.smtpPort),
+          smtp_username: values.smtpUsername,
+          smtp_password: values.smtpPassword,
+          smtp_from_email: values.smtpFromEmail,
+          smtp_use_tls: Boolean(values.smtpUseTls),
+        });
+      }
+      if (section === 'system') {
+        await updateSystemSettings({
+          system_name: values.systemName,
+          institution_name: values.institutionName,
+          timezone: values.timezone,
+        });
+      }
+      toast.success(t(`settings.${toastKey}`));
+    } catch (error) {
+      toast.error(error?.message || t(`settings.${toastKey}`));
+    }
   };
+
+  if (!loaded) {
+    return <div className="text-sm text-muted">Loading settings...</div>;
+  }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 pb-12">
@@ -159,6 +266,58 @@ export default function Settings() {
         />
         <div className="mt-auto pt-4 flex justify-end">
           <Button onClick={() => handleSave('wa', 'toastWa')}>{t('settings.save')}</Button>
+        </div>
+      </Card>
+
+      <Card title="Email (SMTP)" className="flex flex-col gap-4">
+        <div className="border-b border-border pb-3">
+          <h3 className="text-lg font-bold text-text">Email (SMTP)</h3>
+        </div>
+        <Input
+          label="SMTP Host"
+          {...register('smtpHost', { required: 'SMTP host is required' })}
+          error={errors.smtpHost?.message}
+        />
+        <Input
+          label="SMTP Port"
+          type="number"
+          min="1"
+          max="65535"
+          {...register('smtpPort', {
+            required: 'SMTP port is required',
+            valueAsNumber: true,
+            min: { value: 1, message: 'Port must be >= 1' },
+            max: { value: 65535, message: 'Port must be <= 65535' },
+          })}
+          error={errors.smtpPort?.message}
+        />
+        <Input
+          label="SMTP Username"
+          {...register('smtpUsername', { required: 'SMTP username is required' })}
+          error={errors.smtpUsername?.message}
+        />
+        <Input
+          label="SMTP Password"
+          type="password"
+          {...register('smtpPassword', { required: 'SMTP password is required' })}
+          error={errors.smtpPassword?.message}
+        />
+        <Input
+          label="From Email"
+          type="email"
+          {...register('smtpFromEmail', {
+            required: 'From email is required',
+            validate: (value) =>
+              /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || '').trim()) || 'Invalid email format',
+          })}
+          error={errors.smtpFromEmail?.message}
+        />
+        <label className="flex items-center gap-3 text-sm font-medium text-text">
+          <input type="checkbox" {...register('smtpUseTls')} className="h-4 w-4 accent-primary" />
+          Use TLS (recommended)
+        </label>
+        <div className="mt-auto pt-4 flex justify-end">
+          <Button onClick={() => handleSave('email', 'toastSystem')}>{t('settings.save')}</Button>
         </div>
       </Card>
 

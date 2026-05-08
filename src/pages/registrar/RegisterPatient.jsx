@@ -2,13 +2,64 @@ import React, { useState, useRef, useCallback } from 'react';
 import { useForm } from 'react-hook-form';
 import { motion, AnimatePresence } from 'framer-motion';
 import Webcam from 'react-webcam';
-import SignatureCanvas from 'react-signature-canvas';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
 import Input from '../../components/ui/Input';
 import toast from 'react-hot-toast';
 import { Camera, CheckCircle, RefreshCcw } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
+import { createPatient, getNextClinicalId } from '../../api/patients';
+
+function dataUrlToFile(dataUrl, filename) {
+  const [meta, encoded] = dataUrl.split(',');
+  const mimeMatch = meta.match(/data:(.*?);base64/);
+  const mimeType = mimeMatch ? mimeMatch[1] : 'application/octet-stream';
+  const binary = atob(encoded);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new File([bytes], filename, { type: mimeType });
+}
+
+function formatRutInput(value) {
+  const clean = String(value || '')
+    .replace(/[^0-9kK]/g, '')
+    .toUpperCase();
+
+  if (!clean) return '';
+  if (clean.length === 1) return clean;
+
+  const body = clean.slice(0, -1).slice(0, 8);
+  const verifier = clean.slice(-1);
+  const reversed = body.split('').reverse();
+  const groups = [];
+  for (let i = 0; i < reversed.length; i += 3) {
+    groups.push(reversed.slice(i, i + 3).reverse().join(''));
+  }
+  const formattedBody = groups.reverse().join('.');
+  return `${formattedBody}-${verifier}`;
+}
+
+function isRutChecksumValid(value) {
+  const clean = String(value || '').replace(/[^0-9kK]/g, '').toUpperCase();
+  if (clean.length < 2) return false;
+
+  const verifier = clean.slice(-1);
+  const body = clean.slice(0, -1);
+  if (!/^\d+$/.test(body)) return false;
+
+  let sum = 0;
+  let multiplier = 2;
+  for (let i = body.length - 1; i >= 0; i -= 1) {
+    sum += Number(body[i]) * multiplier;
+    multiplier = multiplier === 7 ? 2 : multiplier + 1;
+  }
+  const remainder = 11 - (sum % 11);
+  const expected = remainder === 11 ? '0' : remainder === 10 ? 'K' : String(remainder);
+  return verifier === expected;
+}
 
 export default function RegisterPatient() {
   const { t } = useLanguage();
@@ -21,8 +72,8 @@ export default function RegisterPatient() {
   const [step, setStep] = useState(1);
   const [photo, setPhoto] = useState(null);
   const [consent, setConsent] = useState(false);
-  const [signature, setSignature] = useState(null);
   const [flowError, setFlowError] = useState('');
+  const [clinicalIdPreview, setClinicalIdPreview] = useState('');
   const {
     register,
     trigger,
@@ -36,17 +87,17 @@ export default function RegisterPatient() {
       name: '',
       rut: '',
       phone: '',
+      email: '',
       address: '',
     },
   });
 
   const webcamRef = useRef(null);
-  const sigCanvasRef = useRef(null);
   const formValues = getValues();
 
   const handleNext = async () => {
     if (step === 1) {
-      const isValid = await trigger(['name', 'rut', 'phone', 'address']);
+      const isValid = await trigger(['name', 'rut', 'phone', 'email', 'address']);
       if (!isValid) return;
       setFlowError('');
     }
@@ -60,10 +111,6 @@ export default function RegisterPatient() {
     if (step === 3) {
       if (!consent) {
         setFlowError(t('registerPatient.errConsentRequired'));
-        return;
-      }
-      if (!signature) {
-        setFlowError(t('registerPatient.errSignatureRequired'));
         return;
       }
       setFlowError('');
@@ -81,32 +128,31 @@ export default function RegisterPatient() {
     }
   }, [webcamRef]);
 
-  const clearSignature = () => {
-    if (sigCanvasRef.current) {
-      sigCanvasRef.current.clear();
-      setSignature(null);
-    }
-  };
-
-  const saveSignature = () => {
-    if (sigCanvasRef.current && !sigCanvasRef.current.isEmpty()) {
-      setSignature(sigCanvasRef.current.toDataURL());
-      setFlowError('');
-    }
-  };
-
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!photo) return setFlowError(t('registerPatient.errPhotoRequired'));
     if (!consent) return setFlowError(t('registerPatient.errConsentRequired'));
-    if (!signature) return setFlowError(t('registerPatient.errSignatureRequired'));
-
-    toast.success(t('registerPatient.success'));
-    setStep(1);
-    reset();
-    setPhoto(null);
-    setConsent(false);
-    setSignature(null);
-    setFlowError('');
+    try {
+      const photoFile = dataUrlToFile(photo, 'photo.jpg');
+      await createPatient({
+        full_name: formValues.name,
+        rut: formValues.rut,
+        phone: formValues.phone,
+        email: formValues.email,
+        address: formValues.address,
+        consent_given: consent,
+        photo: photoFile,
+      });
+      toast.success(t('registerPatient.success'));
+      setStep(1);
+      reset();
+      setPhoto(null);
+      setConsent(false);
+      setClinicalIdPreview('');
+      setFlowError('');
+    } catch (error) {
+      setFlowError(error?.message || 'Failed to register patient');
+      toast.error(error?.message || 'Failed to register patient');
+    }
   };
 
   const stepLabel = (num) => {
@@ -115,6 +161,25 @@ export default function RegisterPatient() {
     if (num === 3) return t('registerPatient.step3');
     return t('registerPatient.step4');
   };
+
+  React.useEffect(() => {
+    let active = true;
+    const loadNextClinicalId = async () => {
+      if (step !== 4) return;
+      try {
+        const response = await getNextClinicalId();
+        if (!active) return;
+        setClinicalIdPreview(response?.clinical_id || '');
+      } catch {
+        if (!active) return;
+        setClinicalIdPreview('');
+      }
+    };
+    loadNextClinicalId();
+    return () => {
+      active = false;
+    };
+  }, [step]);
 
   return (
     <div className="max-w-4xl mx-auto flex flex-col gap-6">
@@ -167,8 +232,17 @@ export default function RegisterPatient() {
                 {...register('rut', {
                   required: t('registerPatient.errRutRequired'),
                   pattern: {
-                    value: /^[0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-[0-9kK]$/,
+                    value: /^([0-9]{1,2}\.?[0-9]{3}\.?[0-9]{3}-[0-9kK]|[0-9]{7,8}[0-9kK])$/,
                     message: t('registerPatient.errRutInvalid'),
+                  },
+                  validate: (value) => {
+                    const clean = String(value || '').replace(/[^0-9kK]/g, '');
+                    if (!clean) return t('registerPatient.errRutRequired');
+                    if (clean.length < 8) return true;
+                    return isRutChecksumValid(value) || t('registerPatient.errRutInvalid');
+                  },
+                  onChange: (e) => {
+                    e.target.value = formatRutInput(e.target.value);
                   },
                 })}
                 error={errors.rut?.message}
@@ -190,6 +264,19 @@ export default function RegisterPatient() {
                 })}
                 error={errors.phone?.message}
                 placeholder="+56 9 1234 5678"
+              />
+              <Input
+                label={requiredLabel(t('registerPatient.email'))}
+                inputMode="email"
+                {...register('email', {
+                  required: t('registerPatient.errEmailRequired'),
+                  pattern: {
+                    value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                    message: t('registerPatient.errEmailInvalid'),
+                  },
+                })}
+                error={errors.email?.message}
+                placeholder="patient@example.com"
               />
               <Input
                 label={requiredLabel(t('registerPatient.address'))}
@@ -263,17 +350,6 @@ export default function RegisterPatient() {
                 <span className="font-semibold text-sm">{t('registerPatient.consentCheck')}</span>
                 <span className="text-red-500 font-bold">*</span>
               </label>
-              <div className="flex flex-col gap-2 mt-2">
-                <span className="text-xs font-bold text-muted uppercase tracking-wider border-t border-border pt-4">
-                  {t('registerPatient.digitalSignature')} <span className="text-red-500">*</span>
-                </span>
-                <div className="border border-dashed border-border rounded-xl bg-surface" onMouseUp={saveSignature} onTouchEnd={saveSignature}>
-                  <SignatureCanvas ref={sigCanvasRef} canvasProps={{ className: 'w-full h-40 rounded-xl' }} />
-                </div>
-                <button type="button" onClick={clearSignature} className="text-xs text-primary font-bold ml-auto hover:underline mt-1">
-                  {t('registerPatient.clearSignature')}
-                </button>
-              </div>
               {step === 3 && flowError && <p className="text-sm text-red-500 font-medium">{flowError}</p>}
             </MotionDiv>
           )}
@@ -299,6 +375,10 @@ export default function RegisterPatient() {
                   <h3 className="font-bold text-lg border-b border-border pb-2">{t('registerPatient.personalData')}</h3>
                   <div className="grid grid-cols-2 gap-y-4 gap-x-2">
                     <div className="col-span-2 shadow-sm bg-white p-3 rounded-lg border border-border">
+                      <p className="text-[10px] text-muted uppercase font-bold tracking-wider">Unique Patient ID</p>
+                      <p className="font-bold text-text">{clinicalIdPreview || 'Auto-generated on confirm'}</p>
+                    </div>
+                    <div className="col-span-2 shadow-sm bg-white p-3 rounded-lg border border-border">
                       <p className="text-[10px] text-muted uppercase font-bold tracking-wider">{t('registerPatient.name')}</p>
                       <p className="font-bold text-text">{formValues.name || '—'}</p>
                     </div>
@@ -309,6 +389,10 @@ export default function RegisterPatient() {
                     <div className="shadow-sm bg-white p-3 rounded-lg border border-border">
                       <p className="text-[10px] text-muted uppercase font-bold tracking-wider">{t('registerPatient.phone')}</p>
                       <p className="font-bold text-text">{formValues.phone || '—'}</p>
+                    </div>
+                    <div className="col-span-2 shadow-sm bg-white p-3 rounded-lg border border-border">
+                      <p className="text-[10px] text-muted uppercase font-bold tracking-wider">{t('registerPatient.email')}</p>
+                      <p className="font-bold text-text">{formValues.email || '—'}</p>
                     </div>
                     <div className="col-span-2 shadow-sm bg-white p-3 rounded-lg border border-border">
                       <p className="text-[10px] text-muted uppercase font-bold tracking-wider">{t('registerPatient.address')}</p>
@@ -333,14 +417,6 @@ export default function RegisterPatient() {
                           </span>
                         ) : (
                           <span className="text-muted">{t('registerPatient.pending')}</span>
-                        )}
-                      </span>
-                      <span className="text-sm font-bold flex items-center gap-2">
-                        {t('registerPatient.signature')}:{' '}
-                        {signature ? (
-                          <span className="text-success border-b-2 border-accent leading-none inline-block">{t('registerPatient.captured')}</span>
-                        ) : (
-                          <span className="text-muted">{t('registerPatient.missing')}</span>
                         )}
                       </span>
                     </div>

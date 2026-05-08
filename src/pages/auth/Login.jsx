@@ -3,13 +3,14 @@ import { Link, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import gsap from 'gsap';
 import { useForm } from 'react-hook-form';
+import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/useAuthStore';
 import { useLanguage } from '../../i18n/LanguageContext';
 import LanguageSelect from '../../i18n/LanguageSelect';
 
 export default function Login() {
   const navigate = useNavigate();
-  const { login, token, role } = useAuthStore();
+  const { login, token, role, isLoading } = useAuthStore();
   const { t } = useLanguage();
   const {
     register,
@@ -44,9 +45,14 @@ export default function Login() {
     }
   }, []);
 
-  const onSubmit = (data) => {
-    login(data.email.trim(), data.password, 'Registrar');
-    navigate('/registrar/dashboard', { replace: true });
+  const onSubmit = async (data) => {
+    try {
+      const resolvedRole = await login(data.email.trim(), data.password, 'Registrar');
+      if (resolvedRole !== 'Registrar') throw new Error('Invalid credentials');
+      navigate('/registrar/dashboard', { replace: true });
+    } catch (error) {
+      toast.error(error?.message || t('login.signIn'));
+    }
   };
 
   return (
@@ -149,9 +155,10 @@ export default function Login() {
                 whileHover={{ y: -2, boxShadow: '0 10px 25px -5px rgba(41, 116, 183, 0.4)' }}
                 whileTap={{ scale: 0.98 }}
                 type="submit"
+                disabled={isLoading}
                 className="w-full bg-primary text-white font-bold py-3.5 rounded-xl shadow-sm transition-all mt-4 hover:bg-[#20639B]"
               >
-                {t('login.signIn')}
+                {isLoading ? 'Signing in...' : t('login.signIn')}
               </motion.button>
             </form>
 

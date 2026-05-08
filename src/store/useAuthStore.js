@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { loginRequest, meRequest } from '../api/auth';
 
 const displayNameFromEmail = (email) => {
   const local = email.split('@')[0] || email;
@@ -29,30 +30,42 @@ const hydrateUser = () => {
 export const useAuthStore = create((set) => ({
   user: hydrateUser(),
   token: localStorage.getItem('token') || null,
+  refreshToken: localStorage.getItem('refreshToken') || null,
   role: localStorage.getItem('role') || null,
+  isLoading: false,
 
-  /**
-   * @param {string} email - any non-empty email
-   * @param {string} password - any non-empty password (mock auth)
-   * @param {'Admin' | 'Registrar'} role - set by the login page (admin vs registrar portal)
-   */
-  login: (email, password, role) => {
+  login: async (email, password, expectedRole) => {
     const trimmed = email?.trim();
-    if (!trimmed || !password || !role) return;
-
-    const mockUser = buildUser(role, trimmed);
-
-    localStorage.setItem('token', 'mock-jwt-token-123');
-    localStorage.setItem('role', role);
-    localStorage.setItem('userEmail', trimmed);
-
-    set({ user: mockUser, token: 'mock-jwt-token-123', role });
+    if (!trimmed || !password) return null;
+    set({ isLoading: true });
+    try {
+      const tokenPayload = await loginRequest(trimmed, password, expectedRole);
+      const token = tokenPayload.access_token;
+      const refreshToken = tokenPayload.refresh_token;
+      localStorage.setItem('token', token);
+      if (refreshToken) localStorage.setItem('refreshToken', refreshToken);
+      const me = await meRequest();
+      const role = me.role;
+      const user = buildUser(role, me.email);
+      localStorage.setItem('role', role);
+      localStorage.setItem('userEmail', me.email);
+      set({ user, token, refreshToken: refreshToken || null, role, isLoading: false });
+      return role;
+    } catch (error) {
+      localStorage.removeItem('token');
+      localStorage.removeItem('refreshToken');
+      localStorage.removeItem('role');
+      localStorage.removeItem('userEmail');
+      set({ user: null, token: null, refreshToken: null, role: null, isLoading: false });
+      throw error;
+    }
   },
 
   logout: () => {
     localStorage.removeItem('token');
+    localStorage.removeItem('refreshToken');
     localStorage.removeItem('role');
     localStorage.removeItem('userEmail');
-    set({ user: null, token: null, role: null });
+    set({ user: null, token: null, refreshToken: null, role: null, isLoading: false });
   },
 }));
