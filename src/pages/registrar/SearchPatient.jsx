@@ -6,7 +6,7 @@ import Badge from '../../components/ui/Badge';
 import { Search } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useLanguage } from '../../i18n/LanguageContext';
-import { listPatients } from '../../api/patients';
+import { getPatientPhotoUrl, listPatients } from '../../api/patients';
 
 export default function SearchPatient() {
   const { t } = useLanguage();
@@ -14,6 +14,9 @@ export default function SearchPatient() {
   const [debouncedTerm, setDebouncedTerm] = useState('');
   const [selectedPatient, setSelectedPatient] = useState(null);
   const [patients, setPatients] = useState([]);
+  const [rawPatients, setRawPatients] = useState([]);
+  const [selectedPhotoUrl, setSelectedPhotoUrl] = useState(null);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   React.useEffect(() => {
     let active = true;
@@ -21,7 +24,9 @@ export default function SearchPatient() {
       try {
         const response = await listPatients({ page: 1, page_size: 100 });
         if (!active) return;
-        const mapped = (response.items || []).map((p) => ({
+        const items = response.items || [];
+        setRawPatients(items);
+        const mapped = items.map((p) => ({
           id: p.id,
           clinicalId: p.clinical_id || '-',
           name: p.full_name,
@@ -49,6 +54,29 @@ export default function SearchPatient() {
     }, 300);
     return () => clearTimeout(handler);
   }, [searchTerm]);
+
+  React.useEffect(() => {
+    let active = true;
+    let objectUrl = null;
+    const loadPhoto = async () => {
+      if (!selectedPatient?.id) {
+        setSelectedPhotoUrl(null);
+        return;
+      }
+      const url = await getPatientPhotoUrl(selectedPatient.id);
+      if (!active) {
+        if (url) URL.revokeObjectURL(url);
+        return;
+      }
+      objectUrl = url;
+      setSelectedPhotoUrl(url);
+    };
+    loadPhoto();
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedPatient?.id]);
 
   const filteredPatients = useMemo(() => {
     if (!debouncedTerm) return patients;
@@ -131,26 +159,48 @@ export default function SearchPatient() {
       </Card>
 
       <div className="flex-1">
-        <Table data={filteredPatients} columns={columns} onRowClick={(row) => setSelectedPatient(row)} />
+        <Table
+          data={filteredPatients}
+          columns={columns}
+          onRowClick={(row) => {
+            const full = rawPatients.find((p) => String(p.id) === String(row.id));
+            setShowMoreDetails(false);
+            setSelectedPatient(full || row);
+          }}
+        />
       </div>
 
-      <Drawer isOpen={selectedPatient !== null} onClose={() => setSelectedPatient(null)} title={t('searchPatient.drawerTitle')}>
+      <Drawer
+        isOpen={selectedPatient !== null}
+        onClose={() => {
+          setSelectedPatient(null);
+          setShowMoreDetails(false);
+          setSelectedPhotoUrl(null);
+        }}
+        title={t('searchPatient.drawerTitle')}
+      >
         {selectedPatient && (
           <div className="flex flex-col gap-6">
             <div className="flex flex-col items-center justify-center bg-surface p-6 rounded-2xl border border-border">
               <img
                 src={
+                  selectedPhotoUrl ||
                   selectedPatient.photoUrl ||
-                  `https://ui-avatars.com/api/?name=${encodeURIComponent(selectedPatient.name)}&background=2974B7&color=fff`
+                  `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                    selectedPatient.full_name || selectedPatient.name || 'Patient'
+                  )}&background=2974B7&color=fff`
                 }
                 alt=""
                 className="w-32 h-32 rounded-full border-4 border-white shadow-sm mb-4"
               />
-              <Badge variant={selectedPatient.consentStatus === 'Signed' ? 'success' : 'warning'}>
-                {t('searchPatient.consent')}: {consentLabel(selectedPatient.consentStatus)}
+              <Badge variant={selectedPatient.consent_given || selectedPatient.consentStatus === 'Signed' ? 'success' : 'warning'}>
+                {t('searchPatient.consent')}:{' '}
+                {consentLabel(
+                  selectedPatient.consent_given ? 'Signed' : selectedPatient.consentStatus || 'Pending'
+                )}
               </Badge>
-              <h2 className="text-2xl font-bold mt-4 text-center">{selectedPatient.name}</h2>
-              <p className="font-mono text-muted">{selectedPatient.clinicalId}</p>
+              <h2 className="text-2xl font-bold mt-4 text-center">{selectedPatient.full_name || selectedPatient.name}</h2>
+              <p className="font-mono text-muted">{selectedPatient.clinical_id || selectedPatient.clinicalId}</p>
               <p className="font-mono text-muted">{selectedPatient.rut}</p>
             </div>
 
@@ -164,13 +214,116 @@ export default function SearchPatient() {
                 </div>
                 <div className="flex flex-col gap-1">
                   <span className="text-xs font-bold text-muted uppercase">{t('searchPatient.colLastVisit')}</span>
-                  <span className="font-medium font-mono">{selectedPatient.lastVisit}</span>
+                  <span className="font-medium font-mono">{selectedPatient.lastVisit || selectedPatient.updated_at}</span>
                 </div>
                 <div className="flex flex-col gap-1 col-span-2">
                   <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.address')}</span>
                   <span className="font-medium">{selectedPatient.address}</span>
                 </div>
+                {selectedPatient.birth_date && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldBirthDate')}</span>
+                    <span className="font-medium">{String(selectedPatient.birth_date)}</span>
+                  </div>
+                )}
+                {selectedPatient.social_name && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldSocialName')}</span>
+                    <span className="font-medium">{selectedPatient.social_name}</span>
+                  </div>
+                )}
+                {selectedPatient.domicilio && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldDomicilio')}</span>
+                    <span className="font-medium">{selectedPatient.domicilio}</span>
+                  </div>
+                )}
+                {selectedPatient.comuna && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldComuna')}</span>
+                    <span className="font-medium">{selectedPatient.comuna}</span>
+                  </div>
+                )}
+                {selectedPatient.health_prevision && (
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldHealthPrevision')}</span>
+                    <span className="font-medium">{selectedPatient.health_prevision}</span>
+                  </div>
+                )}
+                {selectedPatient.email && (
+                  <div className="flex flex-col gap-1 col-span-2">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldEmail')}</span>
+                    <span className="font-medium">{selectedPatient.email}</span>
+                  </div>
+                )}
               </div>
+              <button
+                type="button"
+                className="mt-2 text-sm font-bold text-primary hover:underline self-start"
+                onClick={() => setShowMoreDetails((prev) => !prev)}
+              >
+                {showMoreDetails ? t('searchPatient.viewLess') : t('searchPatient.viewMore')}
+              </button>
+              {showMoreDetails && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-border pt-4">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldGender')}</span>
+                    <span className="font-medium">{selectedPatient.gender || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldSocialName')}</span>
+                    <span className="font-medium">{selectedPatient.social_name || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldFatherName')}</span>
+                    <span className="font-medium">{selectedPatient.father_name || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldMotherName')}</span>
+                    <span className="font-medium">{selectedPatient.mother_name || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldRepresentativeRun')}</span>
+                    <span className="font-medium">{selectedPatient.representative_run || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldRepresentativeName')}</span>
+                    <span className="font-medium">{selectedPatient.representative_name || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldCountryOfOrigin')}</span>
+                    <span className="font-medium">{selectedPatient.country_of_origin || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldIndigenousDeclaration')}</span>
+                    <span className="font-medium">{selectedPatient.indigenous_declaration || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldMaritalStatus')}</span>
+                    <span className="font-medium">{selectedPatient.marital_status || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldSpouseName')}</span>
+                    <span className="font-medium">{selectedPatient.spouse_name || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldHealthPrevision')}</span>
+                    <span className="font-medium">{selectedPatient.health_prevision || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldPrais')}</span>
+                    <span className="font-medium">{selectedPatient.prais || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldEducationLevel')}</span>
+                    <span className="font-medium">{selectedPatient.education_level || '—'}</span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-bold text-muted uppercase">{t('registerPatient.fieldOccupation')}</span>
+                    <span className="font-medium">{selectedPatient.occupation || '—'}</span>
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-col gap-4 mt-2">
