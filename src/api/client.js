@@ -1,3 +1,6 @@
+import { USE_REAL_API } from '../config/demoAuth';
+import { demoApiResponse } from './demoApiStub';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 const API_KEY = import.meta.env.VITE_BACKEND_API_KEY || '';
 
@@ -55,6 +58,9 @@ async function refreshAccessTokenOnce() {
 
 export async function apiRequest(path, options = {}) {
   const { method = 'GET', headers = {}, body, skipAuth = false } = options;
+  if (!USE_REAL_API) {
+    return demoApiResponse(path, method, body);
+  }
   const isFormData = body instanceof FormData;
   const normalizedHeaders = buildHeaders(headers, !isFormData);
   if (skipAuth) {
@@ -63,11 +69,20 @@ export async function apiRequest(path, options = {}) {
     // preflight requirements on misconfigured servers.
     delete normalizedHeaders['X-API-Key'];
   }
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method,
-    headers: normalizedHeaders,
-    body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-  });
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: normalizedHeaders,
+      body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+    });
+  } catch (err) {
+    const isNetwork = err?.name === 'TypeError' || err?.message === 'Failed to fetch';
+    const hint = isNetwork
+      ? `Cannot reach ${API_BASE_URL}. Start the API or unset VITE_USE_REAL_API for demo mode.`
+      : err?.message || 'Network error';
+    throw new ApiError(hint, 0, null);
+  }
 
   const payload = await parseResponse(response);
   if (
@@ -81,11 +96,23 @@ export async function apiRequest(path, options = {}) {
     const refreshed = await refreshAccessTokenOnce();
     if (refreshed) {
       const retryHeaders = { ...normalizedHeaders, Authorization: `Bearer ${refreshed}` };
-      const retryResponse = await fetch(`${API_BASE_URL}${path}`, {
-        method,
-        headers: retryHeaders,
-        body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
-      });
+      let retryResponse;
+      try {
+        retryResponse = await fetch(`${API_BASE_URL}${path}`, {
+          method,
+          headers: retryHeaders,
+          body: body === undefined ? undefined : isFormData ? body : JSON.stringify(body),
+        });
+      } catch (err) {
+        const isNetwork = err?.name === 'TypeError' || err?.message === 'Failed to fetch';
+        throw new ApiError(
+          isNetwork
+            ? `Cannot reach the API at ${API_BASE_URL}. Start the backend or check your network.`
+            : err?.message || 'Network error',
+          0,
+          null,
+        );
+      }
       const retryPayload = await parseResponse(retryResponse);
       if (!retryResponse.ok) {
         const retryDetail =

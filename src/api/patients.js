@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { USE_REAL_API } from '../config/demoAuth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 const API_KEY = import.meta.env.VITE_BACKEND_API_KEY || '';
@@ -41,6 +42,7 @@ export async function getNextClinicalId() {
 }
 
 export async function getPatientPhotoUrl(patientId) {
+  if (!USE_REAL_API) return null;
   const token = localStorage.getItem('token');
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;

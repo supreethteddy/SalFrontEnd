@@ -20,19 +20,16 @@ import Reports from '../pages/admin/Reports';
 import Messaging from '../pages/admin/Messaging';
 import Settings from '../pages/admin/Settings';
 
-const isAdminPortal = () => window.location.port === '5173';
-
 export default function AppRouter() {
-  const adminPortal = isAdminPortal();
-  const defaultLoginPath = adminPortal ? '/admin/login' : '/login';
+  const defaultLoginPath = '/login';
 
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/login" element={adminPortal ? <Navigate to="/admin/login" replace /> : <Login />} />
-        <Route path="/admin/login" element={adminPortal ? <AdminLogin /> : <Navigate to="/login" replace />} />
-        <Route path="/forgot-password" element={adminPortal ? <Navigate to="/admin/forgot-password" replace /> : <ForgotPassword />} />
-        <Route path="/admin/forgot-password" element={adminPortal ? <ForgotPassword admin /> : <Navigate to="/forgot-password" replace />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/forgot-password" element={<ForgotPassword />} />
+        <Route path="/admin/forgot-password" element={<ForgotPassword admin />} />
 
         {/* Registrar routes — Registrar role only */}
         <Route element={<ProtectedRoute allowedRoles={['Registrar']} loginRedirect="/login" />}>

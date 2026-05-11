@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { loginRequest, meRequest } from '../api/auth';
+import { USE_REAL_API, demoCredentialsMatch } from '../config/demoAuth';
 
 const displayNameFromEmail = (email) => {
   const local = email.split('@')[0] || email;
@@ -39,6 +40,21 @@ export const useAuthStore = create((set) => ({
     if (!trimmed || !password) return null;
     set({ isLoading: true });
     try {
+      if (!USE_REAL_API) {
+        if (!demoCredentialsMatch(trimmed, password, expectedRole)) {
+          set({ isLoading: false });
+          throw new Error('Invalid credentials');
+        }
+        const fakeToken = 'demo-front-token';
+        localStorage.setItem('token', fakeToken);
+        localStorage.removeItem('refreshToken');
+        const role = expectedRole === 'Admin' ? 'Admin' : 'Registrar';
+        const user = buildUser(role, trimmed);
+        localStorage.setItem('role', role);
+        localStorage.setItem('userEmail', trimmed);
+        set({ user, token: fakeToken, refreshToken: null, role, isLoading: false });
+        return role;
+      }
       const tokenPayload = await loginRequest(trimmed, password, expectedRole);
       const token = tokenPayload.access_token;
       const refreshToken = tokenPayload.refresh_token;

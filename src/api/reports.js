@@ -1,4 +1,5 @@
 import { apiRequest } from './client';
+import { USE_REAL_API } from '../config/demoAuth';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 const API_KEY = import.meta.env.VITE_BACKEND_API_KEY || '';
@@ -20,6 +21,9 @@ export async function getReportLogs(params = {}) {
 }
 
 export async function downloadReportCsv() {
+  if (!USE_REAL_API) {
+    return new Blob(['timestamp,camera,patient,demo\n'], { type: 'text/csv;charset=utf-8' });
+  }
   const token = localStorage.getItem('token');
   const headers = {};
   if (token) headers.Authorization = `Bearer ${token}`;

@@ -128,7 +128,8 @@ export default function CameraMonitoring() {
               <div className="flex flex-col min-w-0 flex-1">
                 <span className="text-sm font-bold truncate">{t('cameras.lastDetection')}</span>
                 <span className="text-xs text-muted font-medium truncate mt-0.5">
-                  {logs[0]?.patientName} — <span className="font-mono">{logs[0]?.timestamp.split(' ')[1]}</span>
+                  {logs[0]?.patientName} —{' '}
+                  <span className="font-mono">{logs[0]?.timestamp?.split?.(' ')?.[1] ?? '——'}</span>
                 </span>
               </div>
               <div className="w-[100px] shrink-0 flex flex-col gap-1.5 border-l border-border pl-4">

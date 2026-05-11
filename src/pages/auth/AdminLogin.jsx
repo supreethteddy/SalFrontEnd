@@ -5,6 +5,7 @@ import gsap from 'gsap';
 import { useForm } from 'react-hook-form';
 import toast from 'react-hot-toast';
 import { useAuthStore } from '../../store/useAuthStore';
+import { DEMO_ADMIN } from '../../config/demoAuth';
 import { useLanguage } from '../../i18n/LanguageContext';
 import LanguageSelect from '../../i18n/LanguageSelect';
 
@@ -22,8 +23,8 @@ export default function AdminLogin() {
     mode: 'all',
     reValidateMode: 'onChange',
     defaultValues: {
-      email: '',
-      password: '',
+      email: DEMO_ADMIN.email,
+      password: DEMO_ADMIN.password,
     },
   });
 

@@ -1,17 +1,35 @@
-# React + Vite
+# Salud 360 — frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Vite + React app. **By default this build is UI-only:** login uses the demo users below, and **API calls are stubbed locally** (no server, no “failed to fetch” toasts). To talk to a real backend, set `VITE_USE_REAL_API=true` and `VITE_API_BASE_URL` (see `.env.example`).
 
-Currently, two official plugins are available:
+## Demo login (client walkthrough)
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Role       | URL                 | Email               | Password    |
+| ---------- | ------------------- | ------------------- | ----------- |
+| Registrar  | `/login`            | `register@gmail.com` | `#Asd@12345` |
+| Admin      | `/admin/login`      | `admin@gmail.com`    | `#Asd@12345` |
 
-## React Compiler
+Open `/login` for registrar or `/admin/login` for admin (or use the link on each sign-in page). Forms are prefilled for convenience.
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Run the dev server
 
-## Expanding the ESLint configuration
+```bash
+npm install
+npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Open the URL Vite prints (for example `http://localhost:5173`).
 
+## Build and preview (static output)
+
+```bash
+npm install
+npm run build
+npm run preview
+```
+
+`npm run preview` serves the `dist/` folder locally so you can verify the production build.
+
+## Deploy static hosting
+
+Point your host at this project’s **build command** `npm run build` and **output directory** `dist`. For Vercel, `vercel.json` is already set for SPA routing.
